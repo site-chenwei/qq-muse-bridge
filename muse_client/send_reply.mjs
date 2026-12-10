@@ -123,9 +123,12 @@ async function main() {
     // 先改属主再改名：一次 ssh 里做完。daemon 每 2 秒扫 outbox，先 mv 再 chown 的话，
     // 中间那 1~2 秒它可能已经把 640 root 的文件认领走，读不到又归档 INVALID。
     const fixup = fixupCommand(remoteOwner, tmpRemote);
-    await sshRun(opts, fixup ? `${fixup} && mv ${tmpRemote} ${finalRemote}` : `mv ${tmpRemote} ${finalRemote}`);
-    // 推完立刻以 daemon 的身份试读：读不到就大声失败，别让调用方以为发出去了。
-    await verifyRemoteReadable(opts, remoteOwner, finalRemote);
+    if (fixup) await sshRun(opts, fixup);
+    // 先以 daemon 的身份试读临时文件再 mv：临时文件是 dot 前缀，daemon 不会认领；
+    // mv 在同一文件系统内保留属主与权限，校验临时文件就等于校验了最终文件。
+    // 之前是 mv 后再校验，daemon 2 秒一扫常在校验前就把文件认领走，报假错。
+    await verifyRemoteReadable(opts, remoteOwner, tmpRemote);
+    await sshRun(opts, `mv ${tmpRemote} ${finalRemote}`);
   } finally {
     await fs.unlink(tmpLocal).catch(() => {});
   }
