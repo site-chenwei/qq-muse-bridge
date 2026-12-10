@@ -48,6 +48,14 @@ async function listRemoteInbox(o) {
 async function fetchOnce(o) {
   const localDir = path.resolve(o.localDir);
   await fs.mkdir(localDir, { recursive: true });
+  // 清掉本地已归档的残留：处理完应移到 done/，上轮超时中断时可能没移走，
+  // 留着会被下一轮当成新消息重复处理（00:12 就有一次因此白推了一条 ORPHAN）。
+  const doneDir = path.join(path.dirname(localDir), 'done');
+  const doneNames = await fs.readdir(doneDir).catch(() => []);
+  const doneSet = new Set(doneNames);
+  for (const name of await fs.readdir(localDir).catch(() => [])) {
+    if (doneSet.has(name)) await fs.unlink(path.join(localDir, name)).catch(() => {});
+  }
   const remoteNames = await listRemoteInbox(o);
   const fetched = [];
   for (const name of remoteNames) {
