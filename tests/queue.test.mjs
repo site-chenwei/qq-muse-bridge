@@ -116,8 +116,12 @@ test('归档命名与安全 id', () => {
   assert.equal(archiveFileName('m1', ARCHIVE_MARKERS.FAILED, 'outbox'), 'm1.outbox.json.FAILED');
   assert.equal(claimFileName('m1', 7), '.m1.claim-7.json');
   assert.equal(isSafeMsgId('abc-123_X.9'), true);
+  // 真实 QQ 私聊消息 id 的形状（含 ! 结尾）：之前只因 ! 就被丢掉（用合成 id，不用真实消息 id）
+  assert.equal(isSafeMsgId('ROBOT1.0_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.Wl-sLP-ZQpRmBmM!'), true);
   assert.equal(isSafeMsgId('../etc/passwd'), false);
   assert.equal(isSafeMsgId('a/b'), false);
+  assert.equal(isSafeMsgId('a\\b'), false);
+  assert.equal(isSafeMsgId('.hidden'), false);
   assert.equal(isSafeMsgId(''), false);
   assert.equal(sanitizeFileName('../../evil.png'), 'evil.png');
   assert.equal(sanitizeFileName('a/b\\c d.png'), 'c_d.png'); // 只取最后一段，空格变下划线

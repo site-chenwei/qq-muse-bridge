@@ -1,4 +1,4 @@
-// daemon.mjs — QQ 官方机器人前端常驻进程（跑在 ali-ecs 上）。
+// daemon.mjs — QQ 官方机器人前端常驻进程（跑在 jp-ecs 上）。
 //
 // 只做收发，不管回复内容：
 //   收：SDK WebSocket 网关 -> 原子写入 inbox/<msg_id>.json
@@ -142,7 +142,11 @@ async function handleInbound(bot, msg, seen) {
   if (msg.kind !== 'c2c' && msg.kind !== 'group') return; // 频道等场景暂不入箱
   if (msg.author?.isBot) return;
   if (!isSafeMsgId(msg.messageId)) {
-    log('warn', 'dropping message with unsafe id', { scene: msg.kind });
+    log('warn', 'dropping message with unsafe id', {
+      scene: msg.kind,
+      id_head: String(msg.messageId ?? '').slice(0, 20),
+      id_len: String(msg.messageId ?? '').length,
+    });
     return;
   }
   const scene = msg.kind;

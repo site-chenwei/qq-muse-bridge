@@ -21,9 +21,16 @@ export const ARCHIVE_MARKERS = Object.freeze({
   ORPHAN: 'ORPHAN',
 });
 
-/** inbox/outbox 文件名只允许平台消息 id 的安全字符，防止路径穿越。 */
+/**
+ * inbox/outbox 文件名只允许平台消息 id 的安全字符，防止路径穿越。
+ * 真实 QQ 消息 id 形如 ROBOT1.0_<base64>.<段>!，含 . _ - !，都在允许集内；
+ * 只禁 / \ 和控制字符，文件名本身不可能穿越目录。
+ */
 export function isSafeMsgId(id) {
-  return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id) && id !== '.' && id !== '..';
+  return typeof id === 'string'
+    && id.length >= 1 && id.length <= 128
+    && /^[A-Za-z0-9][A-Za-z0-9._!-]{0,127}$/.test(id)
+    && id !== '.' && id !== '..';
 }
 
 export function inboxFileName(msgId) {
