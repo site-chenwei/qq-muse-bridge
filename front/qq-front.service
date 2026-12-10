@@ -8,9 +8,11 @@ StartLimitBurst=5
 [Service]
 Type=simple
 # 按实际部署路径改：WorkingDirectory 是仓库根目录（inbox/outbox/credentials.env 都在它下面）
-WorkingDirectory=/home/qqfront/qq-muse-bridge-front
-ExecStart=/usr/bin/node /home/qqfront/qq-muse-bridge-front/front/daemon.mjs
-EnvironmentFile=/home/qqfront/qq-muse-bridge-front/credentials.env
+WorkingDirectory=/home/qqfront/qq-muse-bridge
+ExecStart=/usr/bin/node /home/qqfront/qq-muse-bridge/front/daemon.mjs
+EnvironmentFile=-/home/qqfront/qq-muse-bridge/credentials.env
+User=qqfront
+Group=qqfront
 Restart=on-failure
 RestartSec=30
 # 凭据文件必须 0600；systemd 不会替你保密，别把 Secret 写进 unit
