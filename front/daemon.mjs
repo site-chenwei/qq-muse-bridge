@@ -138,14 +138,31 @@ function buildInboxRecord(msg, attachments, asrText) {
   };
 }
 
+/** id 非法也不丢消息：把原始事件存到 events/，以后能找回、能重放。 */
+async function saveUnsafeEvent(msg) {
+  const name = `unsafe-${Date.now()}-${Math.floor(Math.random() * 1e6)}.json`;
+  const rec = {
+    msg_id: msg.messageId ?? null,
+    kind: msg.kind ?? null,
+    content: msg.content ?? '',
+    author_id: msg.author?.id ?? '',
+    raw_event_type: msg.rawEventType ?? '',
+    saved_at: new Date().toISOString(),
+  };
+  await fs.writeFile(path.join(DIRS.events, name), JSON.stringify(rec, null, 2), 'utf8');
+  return name;
+}
+
 async function handleInbound(bot, msg, seen) {
   if (msg.kind !== 'c2c' && msg.kind !== 'group') return; // 频道等场景暂不入箱
   if (msg.author?.isBot) return;
   if (!isSafeMsgId(msg.messageId)) {
-    log('warn', 'dropping message with unsafe id', {
+    const saved = await saveUnsafeEvent(msg).catch(() => null);
+    log('warn', 'unsafe id, event archived instead of dropped', {
       scene: msg.kind,
       id_head: String(msg.messageId ?? '').slice(0, 20),
       id_len: String(msg.messageId ?? '').length,
+      file: saved,
     });
     return;
   }

@@ -72,6 +72,13 @@ async function fixupRemoteFile(o, owner, remotePath) {
   if (cmd) await sshRun(o, cmd);
 }
 
+/** 以 daemon 的属主身份试读远端文件：读不到说明权限没修好，直接抛错。 */
+async function verifyRemoteReadable(o, owner, remotePath) {
+  const user = String(owner ?? '').split(':')[0];
+  if (!user) return;
+  await sshRun(o, `sudo -u ${user} head -c 1 ${remotePath} >/dev/null`);
+}
+
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   if (o.help) {
@@ -100,6 +107,7 @@ async function main() {
     const base = sanitizeFileName(path.basename(localPath));
     await scpTo(opts, localPath, `${remoteDir}/outbox-media/${base}`);
     await fixupRemoteFile(opts, remoteOwner, `${remoteDir}/outbox-media/${base}`);
+    await verifyRemoteReadable(opts, remoteOwner, `${remoteDir}/outbox-media/${base}`);
     r.file = base;
     media.push(base);
   }
@@ -116,6 +124,8 @@ async function main() {
     // 中间那 1~2 秒它可能已经把 640 root 的文件认领走，读不到又归档 INVALID。
     const fixup = fixupCommand(remoteOwner, tmpRemote);
     await sshRun(opts, fixup ? `${fixup} && mv ${tmpRemote} ${finalRemote}` : `mv ${tmpRemote} ${finalRemote}`);
+    // 推完立刻以 daemon 的身份试读：读不到就大声失败，别让调用方以为发出去了。
+    await verifyRemoteReadable(opts, remoteOwner, finalRemote);
   } finally {
     await fs.unlink(tmpLocal).catch(() => {});
   }
