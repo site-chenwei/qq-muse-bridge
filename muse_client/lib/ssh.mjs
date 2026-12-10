@@ -1,22 +1,29 @@
-// ssh.mjs — Muse 侧经 Tailscale SSH/SCP 访问 ali-ecs 的命令构造与执行。
+// ssh.mjs — Muse 侧经 Tailscale SSH/SCP 访问前端服务器（现为 jp-ecs）的命令构造与执行。
 // 只做传输，不调任何 LLM，不含任何凭据（SSH 走密钥文件）。
 
 import { execFile } from 'node:child_process';
 
 export const DEFAULTS = Object.freeze({
-  host: '100.120.66.1', // ali-ecs Tailscale IP
+  host: '100.101.58.63', // jp-ecs Tailscale IP（前端现跑在日本服务器上）
   user: 'root',
   key: `${process.env.HOME}/.ssh/id_ed25519`,
-  knownHosts: `${process.env.HOME}/.ssh/known_hosts_ali`,
+  knownHosts: `${process.env.HOME}/.ssh/known_hosts_jp`,
   proxy: 'python3 /home/hatch/.local/bin/tailscale-proxy-tunnel.py',
-  remoteDir: '/home/qqfront/qq-muse-bridge-front',
+  remoteDir: '/home/qqfront/qq-muse-bridge',
+});
+
+// 主机密钥按 Tailscale IP 分文件存，不能混用：连 ali 用 known_hosts_ali，连 jp 用 known_hosts_jp。
+export const KNOWN_HOSTS_BY_HOST = Object.freeze({
+  '100.120.66.1': `${process.env.HOME}/.ssh/known_hosts_ali`,
+  '100.101.58.63': `${process.env.HOME}/.ssh/known_hosts_jp`,
 });
 
 export function sshOptions(o = {}) {
   const host = o.host ?? process.env.QQ_BRIDGE_HOST ?? DEFAULTS.host;
   const user = o.user ?? process.env.QQ_BRIDGE_USER ?? DEFAULTS.user;
   const key = o.key ?? process.env.QQ_BRIDGE_KEY ?? DEFAULTS.key;
-  const knownHosts = o.knownHosts ?? process.env.QQ_BRIDGE_KNOWN_HOSTS ?? DEFAULTS.knownHosts;
+  const knownHosts = o.knownHosts ?? process.env.QQ_BRIDGE_KNOWN_HOSTS
+    ?? KNOWN_HOSTS_BY_HOST[host] ?? DEFAULTS.knownHosts;
   const proxy = o.proxy ?? process.env.QQ_BRIDGE_PROXY ?? DEFAULTS.proxy;
   return { host, user, key, knownHosts, proxy };
 }

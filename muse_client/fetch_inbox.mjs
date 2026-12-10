@@ -1,7 +1,7 @@
-// fetch_inbox.mjs — Muse 侧从 ali-ecs 拉取 inbox 新消息文件到本地。
+// fetch_inbox.mjs — Muse 侧从前端服务器拉取 inbox 新消息文件到本地。
 // 只做传输，不调模型。用法：
-//   node muse_client/fetch_inbox.mjs [--host 100.120.66.1] [--user root]
-//       [--remote-dir /home/qqfront/qq-muse-bridge-front] [--local-dir ./inbox]
+//   node muse_client/fetch_inbox.mjs [--host 100.101.58.63] [--user root]
+//       [--remote-dir /home/qqfront/qq-muse-bridge] [--local-dir ./inbox]
 //       [--wait <秒>] [--poll-interval <秒，默认 10>]
 // 不带 --wait 只拉一次；带 --wait 则轮询到有新消息或超时（轮询本身不调模型）。
 // 输出：stdout 一行 JSON {"fetched": [...文件名], "local_dir": "..."}；日志走 stderr。
@@ -18,6 +18,7 @@ function parseArgs(argv) {
     else if (a === '--poll-interval') o.pollInterval = Number(argv[++i]);
     else if (a === '--host') o.host = argv[++i];
     else if (a === '--user') o.user = argv[++i];
+    else if (a === '--known-hosts') o.knownHosts = argv[++i];
     else if (a === '--remote-dir') o.remoteDir = argv[++i];
     else if (a === '--local-dir') o.localDir = argv[++i];
     else if (a === '--help' || a === '-h') o.help = true;
@@ -26,10 +27,11 @@ function parseArgs(argv) {
   return o;
 }
 
-const HELP = `fetch_inbox.mjs — 从 ali-ecs 拉取 QQ inbox 新消息
+const HELP = `fetch_inbox.mjs — 从前端服务器拉取 QQ inbox 新消息
 选项：
   --host <ip>            默认 ${DEFAULTS.host}
   --user <user>          默认 ${DEFAULTS.user}
+  --known-hosts <path>   默认按 --host 自动选（jp 用 known_hosts_jp，ali 用 known_hosts_ali）
   --remote-dir <path>    远端仓库根目录，默认 ${DEFAULTS.remoteDir}
   --local-dir <path>     本地 inbox 目录，默认 ./inbox
   --wait <秒>            长轮询：有新消息或超时才返回
@@ -79,7 +81,7 @@ async function main() {
   const localDir = o.localDir ?? process.env.QQ_BRIDGE_LOCAL_DIR ?? './inbox';
   const waitSec = o.wait ?? 0;
   const pollSec = o.pollInterval ?? 10;
-  const opts = { ...sshOptions({ host, user }), remoteDir, localDir };
+  const opts = { ...sshOptions({ host, user, knownHosts: o.knownHosts }), remoteDir, localDir };
 
   const deadline = Date.now() + waitSec * 1000;
   for (;;) {

@@ -1,8 +1,8 @@
-// send_reply.mjs — Muse 侧把回复 JSON 推到 ali-ecs 的 outbox/。
+// send_reply.mjs — Muse 侧把回复 JSON 推到前端服务器的 outbox/。
 // 媒体先推到远端 outbox-media/，再把回复文件原子落到 outbox/<msg_id>.json。
 // 只做传输与校验，不调模型。用法：
 //   node muse_client/send_reply.mjs --reply <回复 JSON 文件>
-//       [--host 100.120.66.1] [--user root] [--remote-dir /home/qqfront/qq-muse-bridge-front]
+//       [--host 100.101.58.63] [--user root] [--remote-dir /home/qqfront/qq-muse-bridge]
 // 回复 JSON 格式：{"msg_id": "...", "replies": [
 //   {"type": "text", "content": "..."},
 //   {"type": "markdown", "content": "..."},
@@ -24,6 +24,7 @@ function parseArgs(argv) {
     if (a === '--reply') o.reply = argv[++i];
     else if (a === '--host') o.host = argv[++i];
     else if (a === '--user') o.user = argv[++i];
+    else if (a === '--known-hosts') o.knownHosts = argv[++i];
     else if (a === '--remote-dir') o.remoteDir = argv[++i];
     else if (a === '--help' || a === '-h') o.help = true;
     else throw new Error(`未知参数: ${a}`);
@@ -31,11 +32,12 @@ function parseArgs(argv) {
   return o;
 }
 
-const HELP = `send_reply.mjs — 把回复推到 ali-ecs 的 outbox/
+const HELP = `send_reply.mjs — 把回复推到前端服务器的 outbox/
 选项：
   --reply <文件>         回复 JSON（必填）
   --host <ip>            默认 ${DEFAULTS.host}
   --user <user>          默认 ${DEFAULTS.user}
+  --known-hosts <path>   默认按 --host 自动选（jp 用 known_hosts_jp，ali 用 known_hosts_ali）
   --remote-dir <path>    远端仓库根目录，默认 ${DEFAULTS.remoteDir}`;
 
 async function scpTo(o, localPath, remotePath) {
@@ -62,7 +64,7 @@ async function main() {
   const host = o.host ?? process.env.QQ_BRIDGE_HOST ?? DEFAULTS.host;
   const user = o.user ?? process.env.QQ_BRIDGE_USER ?? DEFAULTS.user;
   const remoteDir = o.remoteDir ?? process.env.QQ_BRIDGE_REMOTE_DIR ?? DEFAULTS.remoteDir;
-  const opts = sshOptions({ host, user });
+  const opts = sshOptions({ host, user, knownHosts: o.knownHosts });
 
   const reply = JSON.parse(await fs.readFile(o.reply, 'utf8'));
   if (!isSafeMsgId(reply.msg_id)) throw new Error(`msg_id 非法: ${reply.msg_id}`);
