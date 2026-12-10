@@ -1,0 +1,12 @@
+node_modules/
+credentials.env
+inbox/
+outbox/
+outbox-media/
+media/
+done/
+failed/
+events/
+logs/
+*.log
+.DS_Store

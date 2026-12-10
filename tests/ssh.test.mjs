@@ -1,0 +1,31 @@
+// ssh.test.mjs — Muse 侧 SSH/SCP 命令构造的离线测试（不建立真实连接）。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildScpCommand, buildSshCommand, sshCommonArgs, sshTarget } from '../muse_client/lib/ssh.mjs';
+
+const OPTS = { host: '100.120.66.1', user: 'root' };
+
+test('ssh 命令：走 Tailscale 代理隧道、指定密钥与 known_hosts、BatchMode', () => {
+  const cmd = buildSshCommand(OPTS, ['ls -1 /tmp']);
+  assert.equal(cmd[0], 'ssh');
+  assert.ok(cmd.includes('-i'));
+  assert.ok(cmd.includes(`${process.env.HOME}/.ssh/id_ed25519`));
+  assert.ok(cmd.includes('IdentitiesOnly=yes'));
+  assert.ok(cmd.some((a) => a.startsWith('ProxyCommand=python3 /home/hatch/.local/bin/tailscale-proxy-tunnel.py')));
+  assert.ok(cmd.some((a) => a === `UserKnownHostsFile=${process.env.HOME}/.ssh/known_hosts_ali`));
+  assert.ok(cmd.includes('BatchMode=yes'));
+  assert.equal(cmd[cmd.length - 2], 'root@100.120.66.1');
+  assert.equal(cmd[cmd.length - 1], 'ls -1 /tmp');
+  assert.equal(sshTarget(OPTS), 'root@100.120.66.1');
+});
+
+test('scp 命令：与 ssh 共用同一套 -o 参数', () => {
+  const cmd = buildScpCommand(OPTS, ['root@100.120.66.1:/x/a.json'], '/tmp/a.json');
+  assert.equal(cmd[0], 'scp');
+  assert.deepEqual(
+    cmd.slice(1, 1 + sshCommonArgs(OPTS).length),
+    sshCommonArgs(OPTS),
+  );
+  assert.equal(cmd[cmd.length - 2], 'root@100.120.66.1:/x/a.json');
+  assert.equal(cmd[cmd.length - 1], '/tmp/a.json');
+});

@@ -1,0 +1,1 @@
+{"dependencies":{"@tencent-connect/qqbot-nodejs":"^1.1.0"},"description":"QQ 官方机器人前端常驻进程：官方 Node.js SDK 网关 + inbox/outbox 文件队列","license":"MIT","name":"qq-muse-bridge-front","private":true,"scripts":{"start":"node daemon.mjs","test":"node --test ../tests/*.test.mjs"},"type":"module","version":"0.1.0"}

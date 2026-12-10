@@ -1,0 +1,1 @@
+{"description":"QQ 官方机器人 <-> Muse 中继：阿里云常驻前端 + 文件队列 + Muse 侧 SSH 拉取","license":"MIT","name":"qq-muse-bridge","private":true,"scripts":{"start":"node front/daemon.mjs","test":"node --test tests/*.test.mjs"},"type":"module","version":"0.1.0"}

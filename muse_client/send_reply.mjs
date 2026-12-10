@@ -1,0 +1,102 @@
+// send_reply.mjs — Muse 侧把回复 JSON 推到 ali-ecs 的 outbox/。
+// 媒体先推到远端 outbox-media/，再把回复文件原子落到 outbox/<msg_id>.json。
+// 只做传输与校验，不调模型。用法：
+//   node muse_client/send_reply.mjs --reply <回复 JSON 文件>
+//       [--host 100.120.66.1] [--user root] [--remote-dir /home/qqfront/qq-muse-bridge-front]
+// 回复 JSON 格式：{"msg_id": "...", "replies": [
+//   {"type": "text", "content": "..."},
+//   {"type": "markdown", "content": "..."},
+//   {"type": "image"|"video"|"voice"|"file", "file": "<本地媒体路径>"}
+// ]}
+// 校验：展开（长文本拆分后）不超过每消息 4 条；媒体文件必须本地存在。
+// 输出：stdout 一行 JSON {"msg_id": "...", "parts": N, "media": [...]}；日志走 stderr。
+
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { buildScpCommand, buildSshCommand, run, sshOptions, sshTarget, DEFAULTS } from './lib/ssh.mjs';
+import { isSafeMsgId, sanitizeFileName, validateOutbox } from '../front/lib/queue.mjs';
+
+function parseArgs(argv) {
+  const o = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--reply') o.reply = argv[++i];
+    else if (a === '--host') o.host = argv[++i];
+    else if (a === '--user') o.user = argv[++i];
+    else if (a === '--remote-dir') o.remoteDir = argv[++i];
+    else if (a === '--help' || a === '-h') o.help = true;
+    else throw new Error(`未知参数: ${a}`);
+  }
+  return o;
+}
+
+const HELP = `send_reply.mjs — 把回复推到 ali-ecs 的 outbox/
+选项：
+  --reply <文件>         回复 JSON（必填）
+  --host <ip>            默认 ${DEFAULTS.host}
+  --user <user>          默认 ${DEFAULTS.user}
+  --remote-dir <path>    远端仓库根目录，默认 ${DEFAULTS.remoteDir}`;
+
+async function scpTo(o, localPath, remotePath) {
+  const [cmd, ...args] = buildScpCommand(o, [localPath], `${sshTarget(o)}:${remotePath}`);
+  const r = await run(cmd, args);
+  if (r.code !== 0) throw new Error(`scp ${path.basename(localPath)} 失败: ${r.stderr.trim()}`);
+}
+
+async function sshRun(o, remoteCommand) {
+  const [cmd, ...args] = buildSshCommand(o, [remoteCommand]);
+  const r = await run(cmd, args);
+  if (r.code !== 0) throw new Error(`ssh 失败: ${r.stderr.trim()}`);
+  return r.stdout;
+}
+
+async function main() {
+  const o = parseArgs(process.argv.slice(2));
+  if (o.help) {
+    // eslint-disable-next-line no-console
+    console.log(HELP);
+    process.exit(0);
+  }
+  if (!o.reply) throw new Error('缺少 --reply <回复 JSON 文件>');
+  const host = o.host ?? process.env.QQ_BRIDGE_HOST ?? DEFAULTS.host;
+  const user = o.user ?? process.env.QQ_BRIDGE_USER ?? DEFAULTS.user;
+  const remoteDir = o.remoteDir ?? process.env.QQ_BRIDGE_REMOTE_DIR ?? DEFAULTS.remoteDir;
+  const opts = sshOptions({ host, user });
+
+  const reply = JSON.parse(await fs.readFile(o.reply, 'utf8'));
+  if (!isSafeMsgId(reply.msg_id)) throw new Error(`msg_id 非法: ${reply.msg_id}`);
+  const check = validateOutbox(reply);
+  if (!check.ok) throw new Error(`回复校验失败: ${check.reason}`);
+
+  // 1) 媒体先推到远端 outbox-media/，file 字段改写为远端文件名
+  const media = [];
+  for (const r of reply.replies) {
+    if (!['image', 'video', 'voice', 'file'].includes(r.type)) continue;
+    const localPath = path.resolve(r.file);
+    await fs.stat(localPath); // 不存在直接抛错，整条回复都不发
+    const base = sanitizeFileName(path.basename(localPath));
+    await scpTo(opts, localPath, `${remoteDir}/outbox-media/${base}`);
+    r.file = base;
+    media.push(base);
+  }
+
+  // 2) 回复文件原子落盘：先 scp 到临时名，再 ssh mv 成最终名
+  const tmpLocal = path.join(os.tmpdir(), `.${reply.msg_id}.reply-${process.pid}.json`);
+  await fs.writeFile(tmpLocal, JSON.stringify(reply, null, 2), 'utf8');
+  try {
+    const tmpRemote = `${remoteDir}/outbox/.${reply.msg_id}.tmp-${process.pid}.json`;
+    await scpTo(opts, tmpLocal, tmpRemote);
+    await sshRun(opts, `mv ${tmpRemote} ${remoteDir}/outbox/${reply.msg_id}.json`);
+  } finally {
+    await fs.unlink(tmpLocal).catch(() => {});
+  }
+
+  // eslint-disable-next-line no-console
+  console.log(JSON.stringify({ msg_id: reply.msg_id, parts: check.expanded.length, media }));
+}
+
+main().catch((err) => {
+  console.error(`send_reply 失败: ${err?.message ?? err}`);
+  process.exit(1);
+});

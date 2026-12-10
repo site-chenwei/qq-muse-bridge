@@ -1,0 +1,21 @@
+[Unit]
+Description=QQ 官方机器人 <-> Muse 中继前端（官方 Node.js SDK 网关 + 文件队列）
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# 按实际部署路径改：WorkingDirectory 是仓库根目录（inbox/outbox/credentials.env 都在它下面）
+WorkingDirectory=/home/qqfront/qq-muse-bridge-front
+ExecStart=/usr/bin/node /home/qqfront/qq-muse-bridge-front/front/daemon.mjs
+EnvironmentFile=/home/qqfront/qq-muse-bridge-front/credentials.env
+Restart=on-failure
+RestartSec=30
+# 凭据文件必须 0600；systemd 不会替你保密，别把 Secret 写进 unit
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
