@@ -39,6 +39,16 @@ export function sshCommonArgs(o = {}) {
     '-o', 'BatchMode=yes',
     '-o', `UserKnownHostsFile=${knownHosts}`,
     '-o', 'GlobalKnownHostsFile=/dev/null',
+    // 连接复用：第一次建连要经过代理 CONNECT + TCP + SSH 握手（2~7 秒），
+    // 之后同一主机的 ssh/scp 都走 master 的本地 socket，不再握手（0.2~0.5 秒）。
+    // 没有这个，每次轮询、每次推送都要重新握手一遍——这才是“SSH 来回”慢的根子。
+    '-o', 'ControlMaster=auto',
+    '-o', `ControlPath=${process.env.HOME}/.ssh/cm-%r@%h:%p`,
+    '-o', 'ControlPersist=600',
+    // 每 10 秒一个 keepalive：代理隧道 20 秒无流量就断，keepalive 让 master 不掉线；
+    // master 万一死了，下次调用会自动重建（稍慢一次），不会卡住。
+    '-o', 'ServerAliveInterval=10',
+    '-o', 'ServerAliveCountMax=3',
   ];
 }
 

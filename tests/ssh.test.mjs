@@ -40,3 +40,12 @@ test('scp 命令：与 ssh 共用同一套 -o 参数', () => {
   assert.equal(cmd[cmd.length - 2], 'root@100.120.66.1:/x/a.json');
   assert.equal(cmd[cmd.length - 1], '/tmp/a.json');
 });
+
+test('连接复用：ControlMaster + ControlPersist + keepalive（第一次握手后不再重复）', () => {
+  const cmd = buildSshCommand(OPTS, ['true']);
+  assert.ok(cmd.includes('ControlMaster=auto'));
+  assert.ok(cmd.some((a) => a.startsWith(`ControlPath=${process.env.HOME}/.ssh/cm-`)));
+  assert.ok(cmd.includes('ControlPersist=600'));
+  assert.ok(cmd.includes('ServerAliveInterval=10'));
+  assert.ok(cmd.includes('ServerAliveCountMax=3'));
+});
